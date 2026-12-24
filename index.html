@@ -36,7 +36,7 @@ dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8p
 <p><label>Atau tempel teks info akun<textarea id="txt" rows="2"></textarea></label><button type="button" id="read">Baca teks</button></p>
 <p id="st" role="status"></p>
 <div class="grid" id="fields"></div>
-<p><label>Foto profil (data yang terlihat di gambar langsung terisi)<input type="file" id="foto" accept="image/*"></label><img id="prev" class="av" alt="Foto profil" hidden></p>
+<p><label>Foto profil<input type="file" id="foto" accept="image/*"></label><img id="prev" class="av" alt="Foto profil" hidden></p>
 <div class="act"><button class="pri">Simpan akun</button><button type="button" id="cancel">Batal</button></div>
 </form>
 <div id="list"></div>
@@ -49,7 +49,7 @@ dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8p
 <script>
 const F=[['nama','Nama'],['uid','ID unik'],['level','Level'],['rank','Rank / liga'],['coins','Koin'],['main','Game dimainkan'],['menang','Menang'],['winrate','Persentase menang'],['streak','Win streak saat ini'],['turnamen','Turnamen dimenangkan'],['cue','Cue / stik'],['login','Login via (Miniclip, Facebook, Google)'],['email','Email akun'],['catatan','Catatan']];
 const $=i=>document.getElementById(i);
-let data=[],col=null,sample=null,edit=null,foto='',pub=null,lihat=false;
+let data=[],col=null,edit=null,foto='',pub=null,lihat=false;
 const publik=d=>{const x={...d};delete x.email;delete x.login;return x};
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
 const num=s=>{const m=String(s||'').trim().toLowerCase().match(/^([\d.,]+)\s*(rb|k|jt|m|b)?/);if(!m)return 0;const u={rb:1e3,k:1e3,jt:1e6,m:1e6,b:1e9}[m[2]];return u?parseFloat(m[1].replace(',','.'))*u:+m[1].replace(/[.,]/g,'')};
@@ -66,6 +66,7 @@ function draw(){
   F.slice(2).filter(([k])=>k!='coins'&&k!='catatan'&&d[k]).forEach(([k,l])=>{const c=el('div');c.append(el('dt',l.split(' (')[0]),el('dd',d[k]));dl.append(c)});
   const btn=(t,fn)=>{const b=el('button',t);b.onclick=()=>fn(b);act.append(b)};
   if(!lihat)btn('Edit',()=>open(d));
+  if(!lihat)btn(d.foto?'Ganti foto':'Tambah foto',b=>{const i=el('input');i.type='file';i.accept='image/*';i.onchange=async()=>{if(!i.files[0])return;b.textContent='Menyimpan…';try{await save({...d,foto:await kecil(i.files[0])});$('msg').textContent='Foto tersimpan.'}catch(e){b.textContent='Gagal, coba lagi'}};i.click()});
   btn('Salin ID',b=>navigator.clipboard.writeText(d.uid||'').then(()=>b.textContent='ID disalin',()=>b.textContent='Gagal menyalin'));
   if(!lihat)btn('Hapus',async b=>{if(b.textContent=='Hapus'){b.textContent='Ketuk lagi untuk hapus';return}try{await remove(d.id)}catch(e){$('msg').textContent='Gagal menghapus, coba lagi.'}});
   a.append(top,dl);if(d.catatan){const n=el('div',null,'note');n.append(el('small','Catatan'),el('div',rapi(d.catatan)));a.append(n)}a.append(act);return a}));
@@ -81,17 +82,40 @@ $('add').onclick=()=>open({});$('cancel').onclick=()=>$('f').hidden=true;
 $('x_catatan').onchange=e=>e.target.value=rapi(e.target.value);
 $('q').oninput=$('sort').onchange=draw;
 $('f').onsubmit=async e=>{e.preventDefault();const d={id:edit||'a'+Date.now(),foto};F.forEach(([k])=>d[k]=$('x_'+k).value.trim());d.catatan=rapi(d.catatan);try{await save(d);$('f').hidden=true}catch(x){$('st').textContent='Gagal menyimpan. Coba lagi.'}};
-$('foto').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const im=await createImageBitmap(file),c=el('canvas'),m=Math.min(im.width,im.height);c.width=c.height=128;c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,128,128);foto=c.toDataURL('image/jpeg',.8);show();await fill([file])}catch(x){$('st').textContent='Foto tidak bisa dibaca. Pilih JPG atau PNG.'}};
+async function kecil(file){const im=await createImageBitmap(file),c=el('canvas'),m=Math.min(im.width,im.height);c.width=c.height=128;c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,128,128);return c.toDataURL('image/jpeg',.8)}
+$('foto').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{foto=await kecil(file);show();$('st').textContent='Foto siap. Ketuk “Simpan akun”.'}catch(x){$('st').textContent='Foto tidak bisa dibaca. Pilih JPG atau PNG.'}};
+const muat=()=>window.Tesseract?Promise.resolve():new Promise((ok,no)=>{const t=document.createElement('script');t.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';t.onload=ok;t.onerror=()=>{t.remove();no()};document.head.append(t)});
+async function jelas(file){const im=await createImageBitmap(file),k=Math.min(3,Math.max(1,2000/im.width)),c=el('canvas');c.width=im.width*k;c.height=im.height*k;const g=c.getContext('2d');g.filter='grayscale(1) invert(1) contrast(1.4)';g.drawImage(im,0,0,c.width,c.height);return c}
+const ANGKA=/\d[\d.,]*(?:\s?(?:rb|jt|k|m|b)\b)?\s?%?/i;
+function urai(text){
+ const L=text.split('\n').map(x=>x.trim()).filter(Boolean),r={};
+ const cari=(k,label,isi,skip)=>{for(let i=0;i<L.length;i++){const m=L[i].match(label);if(!m||(skip&&skip.test(L[i])))continue;
+  for(const t of [L[i].slice(m.index+m[0].length),L[i+1]||'']){const v=t.replace(/^[\s:=\-|]+/,'').match(isi);if(v){r[k]=v[0].trim();return}}}};
+ const id=text.match(/\d{3}-\d{3}-\d{3}-\d/);if(id)r.uid=id[0];else cari('uid',/(id unik|unique id)/i,/\d[\d\- ]{5,}\d/);
+ cari('nama',/^(nama|name)\s*:/i,/.+/);
+ cari('level',/\blevel\b/i,/^\d{1,4}/);
+ cari('rank',/\b(rank|liga|league)\b/i,/^[A-Za-z][A-Za-z ]+/);
+ cari('coins',/\b(koin|coins?)\b/i,ANGKA);
+ cari('main',/(game|pertandingan) (di)?(mainkan|main)|games? played/i,ANGKA);
+ cari('menang',/(game|pertandingan) (di)?menang(kan)?|games? won/i,ANGKA);
+ cari('winrate',/persentase (ke)?menang(an)?|win (rate|percentage|%)/i,ANGKA);
+ cari('streak',/win ?streak( saat ini)?|kemenangan beruntun/i,ANGKA,/tertinggi|terbesar|highest|best/i);
+ cari('turnamen',/turnamen (di)?menang(kan)?|tournaments? won/i,ANGKA);
+ cari('cue',/\b(cue|stik)\b\s*:/i,/.+/);
+ cari('login',/login( via)?\s*:/i,/.+/);
+ cari('email',/e-?mail( akun)?\s*:?/i,/\S+@\S+/);
+ return r;
+}
 async function fill(files){
- if(!sample){$('st').textContent='Isi otomatis tidak tersedia di sini. Isi manual, ya.';return}
- const text=$('txt').value.trim();if(!files.length&&!text)return;
- $('st').textContent='Sedang membaca…';
+ if(!files.length&&!$('txt').value.trim())return;
+ $('st').textContent='Sedang membaca… pertama kali agak lama.';
+ let w;
  try{
-  const opts=files.length?{images:files}:{};
-  const r=await sample.json('Ambil data akun game 8 Ball Pool dari gambar/teks berikut. Balas hanya JSON dengan kunci: '+F.map(f=>f[0]+' ('+f[1]+')').join(', ')+'. Nilai berupa string persis seperti tertulis. Kosongkan jika tidak terlihat, jangan menebak. Jangan sertakan kata sandi. Isi catatan hanya berupa baris Label: nilai, satu per baris, tanpa penjelasan tentang cara membaca data.\n'+text,opts);
-  let n=0;F.forEach(([k])=>{if(r[k]){$('x_'+k).value=k=='catatan'?rapi(r[k]):r[k];n++}});
-  $('st').textContent=n?n+' kolom terisi. Periksa dulu, lalu simpan.':'Tidak ada data terbaca. Coba gambar yang lebih jelas.';
- }catch(e){$('st').textContent='Gagal membaca. Coba lagi nanti atau isi manual.'}
+  if(files.length){await muat();w=await Tesseract.createWorker(['ind','eng']);let t='';for(const f of files)t+=(await w.recognize(await jelas(f))).data.text+'\n';$('txt').value=t.trim()}
+  const r=urai($('txt').value);let n=0;F.forEach(([k])=>{if(r[k]){$('x_'+k).value=r[k];n++}});
+  $('st').textContent=n?n+' kolom terisi. Periksa dulu, lalu simpan.':'Belum ada data yang dikenali. Perbaiki teks di kotak lalu ketuk “Baca teks”, atau isi manual.';
+ }catch(e){$('st').textContent='Gagal membaca. Periksa internet atau isi manual.'}
+ finally{if(w)await w.terminate()}
 }
 $('shot').onchange=e=>fill([...e.target.files]);$('read').onclick=()=>fill([]);
 // ====== GANTI DUA BAGIAN INI DENGAN DATA FIREBASE KAMU ======
@@ -104,7 +128,6 @@ const firebaseConfig={
 const ADMIN_UID="paT7ggAqNuUtWR2w6HEpcMLdd3q1";
 // ============================================================
 lihat=true;$('add').hidden=true;
-$('shot').closest('p').hidden=true;$('txt').closest('p').hidden=true;
 if(firebaseConfig.apiKey=='GANTI'){$('msg').textContent='Firebase belum diisi.'}
 else{
  firebase.initializeApp(firebaseConfig);
