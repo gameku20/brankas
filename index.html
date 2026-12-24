@@ -116,7 +116,7 @@ function urai(text){
 async function fill(files){
  if(!files.length&&!$('txt').value.trim())return;
  $('st').textContent='Sedang membaca… pertama kali agak lama.';
- const s=++sesi;let w,gambar='',ragu=false;
+ const s=++sesi;let w,gambar='',ragu=false,ragu2=[];
  try{
   if(files.length){
    await muat();w=await Tesseract.createWorker('eng');let t='';
@@ -128,7 +128,7 @@ async function fill(files){
     const hasil=[];for(const t2 of [225,232,240]){const v=await baca(putih(im,[.4683,.2315,.0244,.0296],t2,true),'8','0123456789');if(/^\d{1,3}$/.test(v))hasil.push(v)}
     const jumlah=v=>hasil.filter(x=>x==v).length;hasil.sort((a,b)=>jumlah(b)-jumlah(a)||b.length-a.length);
     if(jumlah(hasil[0])>1)t+='Level '+hasil[0]+'\n';else ragu=true;
-    for(const [l,x,lb] of [['Progres',.364,.086],['Trofi',.571,.08],['VIP',.766,.082]]){const v=await baca(putih(im,[x,.226,lb,.04],170),'7','0123456789/');if(/^\d+\/\d+$/.test(v))t+=l+': '+v+'\n'}
+    for(const [l,x,lb] of [['Progres',.335,.123],['Trofi',.543,.118],['VIP',.747,.11]]){const h=[];for(const t2 of [170,200,140]){const v=(await baca(putih(im,[x,.226,lb,.04],t2),'7','0123456789/')).replace(/\s/g,'');if(/^\d+\/\d+$/.test(v))h.push(v);if(h.filter(y=>y==v).length>1){t+=l+': '+v+'\n';break}}if(!t.includes('\n'+l+': '))ragu2.push(l)}
     for(const [l,kotak] of [['Negara',[.103,.692,.15,.058]],['Klub',[.1215,.893,.08,.052]]]){const v=await baca(putih(im,kotak,170),'7');if(v)t+=l+': '+v+'\n'}
     if(!foto&&!gambar){const c=el('canvas');c.width=c.height=128;c.getContext('2d').drawImage(im,.1228*im.width,.2056*im.height,.1073*im.width,.2407*im.height,0,0,128,128);gambar=c.toDataURL('image/jpeg',.8)}
    }
@@ -137,7 +137,7 @@ async function fill(files){
    if(t.trim())$('txt').value=t.trim();else{$('st').textContent='Data tidak dikenali. Pakai tangkapan layar halaman Profil utuh, tanpa dipotong.';return}
   }
   const r=urai($('txt').value);let n=0;F.forEach(([k])=>{if(r[k]){let v=r[k];if(k=='catatan'){const baru=v.split('\n').map(x=>x.split(':')[0]);v=[...$('x_catatan').value.split('\n').filter(x=>x&&!baru.includes(x.split(':')[0])),v].join('\n')}$('x_'+k).value=v;n++}});
-  $('st').textContent=n?n+' kolom terisi. Periksa dulu, lalu simpan.'+(ragu?' Level tidak terbaca pasti, cek dan isi manual.':''):'Data tidak dikenali. Pakai tangkapan layar halaman Profil utuh, tanpa dipotong.';
+  $('st').textContent=n?n+' kolom terisi. Periksa dulu, lalu simpan.'+(ragu?' Level tidak terbaca pasti, cek dan isi manual.':'')+(ragu2.length?' Tidak terbaca pasti: '+[...new Set(ragu2)].join(', ')+'.':''):'Data tidak dikenali. Pakai tangkapan layar halaman Profil utuh, tanpa dipotong.';
  }catch(e){if(s===sesi)$('st').textContent='Gagal membaca. Periksa internet atau isi manual.'}
  finally{if(w)await w.terminate()}
 }
