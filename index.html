@@ -47,7 +47,7 @@ dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8p
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
-const F=[['nama','Nama'],['uid','ID unik'],['level','Level'],['rank','Rank / liga'],['coins','Koin'],['main','Game dimainkan'],['menang','Menang'],['winrate','Persentase menang'],['streak','Win streak saat ini'],['turnamen','Turnamen dimenangkan'],['cue','Cue / stik'],['login','Login via (Miniclip, Facebook, Google)'],['email','Email akun'],['catatan','Catatan']];
+const F=[['nama','Nama'],['uid','ID unik'],['level','Level'],['rank','Rank / liga'],['coins','Koin'],['main','Game dimainkan'],['menang','Menang'],['winrate','Persentase menang'],['streak','Win streak saat ini'],['turnamen','Turnamen dimenangkan'],['trofi','Trofi'],['progres','Progres level'],['vip','Poin VIP'],['negara','Negara'],['klub','Klub'],['cue','Cue / stik'],['login','Login via (Miniclip, Facebook, Google)'],['email','Email akun'],['catatan','Catatan']];
 const $=i=>document.getElementById(i);
 let data=[],col=null,edit=null,foto='',pub=null,lihat=false;
 const publik=d=>{const x={...d};delete x.email;delete x.login;return x};
@@ -87,8 +87,12 @@ $('foto').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{fo
 const muat=()=>window.Tesseract?Promise.resolve():new Promise((ok,no)=>{const t=document.createElement('script');t.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';t.onload=ok;t.onerror=()=>{t.remove();no()};document.head.append(t)});
 // posisi tiap bagian di layar profil (x, y, lebar, tinggi; pecahan dari ukuran gambar)
 function potong(im,[x,y,w,h],k){const c=el('canvas'),W=w*im.width,H=h*im.height;c.width=W*k+60;c.height=H*k+60;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.filter='grayscale(1) invert(1)';g.drawImage(im,x*im.width,y*im.height,W,H,30,30,W*k,H*k);return c}
-// angka level: hanya piksel putih yang dijadikan hitam, tanpa filter browser
-function putih(im,t){const x=.4683*im.width,y=.2315*im.height,w=.0244*im.width,h=.0296*im.height,c=el('canvas');c.width=w*4+60;c.height=h*4+60;const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);g.drawImage(im,x,y,w,h,30,30,w*4,h*4);const d=g.getImageData(0,0,c.width,c.height),p=d.data;for(let i=0;i<p.length;i+=4){p[i]=p[i+1]=p[i+2]=Math.min(p[i],p[i+1],p[i+2])>t?0:255;p[i+3]=255}g.putImageData(d,0,0);return c}
+// teks putih jadi hitam; bulat=true membuang hiasan bintang di sekitar angka level
+function putih(im,[x,y,w,h],t,bulat){const W=Math.round(w*im.width*4),H=Math.round(h*im.height*4),c=el('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(im,x*im.width,y*im.height,w*im.width,h*im.height,0,0,W,H);
+ const d=g.getImageData(0,0,W,H),p=d.data,on=new Uint8Array(W*H);for(let i=0;i<W*H;i++)on[i]=Math.min(p[i*4],p[i*4+1],p[i*4+2])>t?1:0;
+ if(bulat){const lihat=new Uint8Array(W*H);for(let i=0;i<W*H;i++){if(!on[i]||lihat[i])continue;const isi=[i];lihat[i]=1;let atas=H,bawah=0,tepi=false;for(let n=0;n<isi.length;n++){const q=isi[n],qx=q%W,qy=q/W|0;atas=Math.min(atas,qy);bawah=Math.max(bawah,qy);if(!qx||!qy||qx==W-1||qy==H-1)tepi=true;for(const r of [qx?q-1:-1,qx<W-1?q+1:-1,q-W,q+W])if(r>=0&&r<W*H&&on[r]&&!lihat[r]){lihat[r]=1;isi.push(r)}}if(tepi||bawah-atas<H*.35)for(const q of isi)on[q]=0}}
+ for(let i=0;i<W*H;i++){p[i*4]=p[i*4+1]=p[i*4+2]=on[i]?0:255;p[i*4+3]=255}g.putImageData(d,0,0);
+ const o=el('canvas');o.width=W+60;o.height=H+60;const k=o.getContext('2d');k.fillStyle='#fff';k.fillRect(0,0,o.width,o.height);k.drawImage(c,30,30);return o}
 function urai(text){
  const r={},ambil=(k,re)=>{const m=text.match(re);if(m)r[k]=m[1].trim()},ribu=v=>v.trim().replace(/ /g,'.');
  ambil('uid',/(\d{3}-\d{3}-\d{3}-\d)/);
@@ -101,6 +105,9 @@ function urai(text){
  ambil('streak',/(?:Streak Kemenangan|Win Streak)\s*:\s*(\d+)/i);
  ambil('turnamen',/(?:Turnamen Dimenangkan|Tournaments Won)\s*:\s*(\d+)/i);
  if(r.coins)r.coins=ribu(r.coins);
+ ambil('trofi',/^Trofi:\s*(\d+\/\d+)/im);ambil('progres',/^Progres:\s*(\d+\/\d+)/im);ambil('vip',/^VIP:\s*(\d+\/\d+)/im);ambil('negara',/^Negara:\s*(.+)$/im);ambil('klub',/^Klub:\s*(.+)$/im);
+ if(r.menang&&r.main)r.menang+=' dari '+r.main;
+ const tr=text.match(/(?:Turnamen Dimenangkan|Tournaments Won)\s*:\s*(\d+)\s*(?:dari|of)\s*(\d+)/i);if(tr)r.turnamen=tr[1]+' dari '+tr[2];
  const c=[];[['Total Kemenangan',/Total Kemenangan\s*:\s*(\d[\d.,]*\s?[KMB]?)\b/i],['Bola Masuk',/Bola Masuk\s*:\s*(\d{1,3}(?:[ .]\d{3})*)/i],['Dukungan Diterima',/Dukungan Diterima\s*:\s*(\d{1,3}(?:[ .]\d{3})*)/i],['Dukungan Dikirim',/Dukungan Dikirim\s*:\s*(\d{1,3}(?:[ .]\d{3})*)/i]].forEach(([l,re])=>{const m=text.match(re);if(m)c.push(l+': '+ribu(m[1]))});
  if(c.length)r.catatan=c.join('\n');
  return r;
@@ -117,9 +124,11 @@ async function fill(files){
     const im=await createImageBitmap(f),st=await baca(potong(im,[.325,.36,.6,.22],3),'6');
     if(!/Dompet|Kemenangan|Peringkat/i.test(st))continue;
     t+=st+'\nNama: '+await baca(potong(im,[.064,.59,.19,.055],3),'7')+'\n'+await baca(potong(im,[.064,.795,.19,.057],3),'7')+'\n';
-    const hasil=[];for(const a of [230,240,235,225]){const v=await baca(putih(im,a),'7','0123456789');if(/^\d{1,3}$/.test(v))hasil.push(v)}
+    const hasil=[];for(const t2 of [225,232,240]){const v=await baca(putih(im,[.4683,.2315,.0244,.0296],t2,true),'7','0123456789');if(/^\d{1,3}$/.test(v))hasil.push(v)}
     const jumlah=v=>hasil.filter(x=>x==v).length;hasil.sort((a,b)=>jumlah(b)-jumlah(a)||b.length-a.length);
     if(hasil[0])t+='Level '+hasil[0]+'\n';
+    for(const [l,x,lb] of [['Progres',.364,.086],['Trofi',.571,.08],['VIP',.766,.082]]){const v=await baca(putih(im,[x,.226,lb,.04],170),'7','0123456789/');if(/^\d+\/\d+$/.test(v))t+=l+': '+v+'\n'}
+    for(const [l,kotak] of [['Negara',[.103,.692,.15,.058]],['Klub',[.1215,.893,.08,.052]]]){const v=await baca(putih(im,kotak,170),'7');if(v)t+=l+': '+v+'\n'}
     if(!foto){const c=el('canvas');c.width=c.height=128;c.getContext('2d').drawImage(im,.1228*im.width,.2056*im.height,.1073*im.width,.2407*im.height,0,0,128,128);foto=c.toDataURL('image/jpeg',.8);show()}
    }
    $('txt').value=t.trim();
