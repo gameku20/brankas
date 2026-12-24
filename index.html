@@ -49,7 +49,7 @@ dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8p
 <script>
 const F=[['nama','Nama'],['uid','ID unik'],['level','Level'],['rank','Rank / liga'],['coins','Koin'],['main','Game dimainkan'],['menang','Menang'],['winrate','Persentase menang'],['streak','Win streak saat ini'],['turnamen','Turnamen dimenangkan'],['trofi','Trofi'],['progres','Progres level'],['vip','Poin VIP'],['negara','Negara'],['klub','Klub'],['cue','Cue / stik'],['login','Login via (Miniclip, Facebook, Google)'],['email','Email akun'],['catatan','Catatan']];
 const $=i=>document.getElementById(i);
-let data=[],col=null,edit=null,foto='',pub=null,lihat=false;
+let data=[],col=null,edit=null,foto='',pub=null,lihat=false,sesi=0;
 const publik=d=>{const x={...d};delete x.email;delete x.login;return x};
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
 const num=s=>{const m=String(s||'').trim().toLowerCase().match(/^([\d.,]+)\s*(rb|k|jt|m|b)?/);if(!m)return 0;const u={rb:1e3,k:1e3,jt:1e6,m:1e6,b:1e9}[m[2]];return u?parseFloat(m[1].replace(',','.'))*u:+m[1].replace(/[.,]/g,'')};
@@ -77,11 +77,11 @@ function keep(list){localStorage.setItem('akun8',JSON.stringify(list));data=list
 async function save(d){if(col){await col.doc(d.id).set(d);await pub.doc(d.id).set(publik(d))}else keep([...data.filter(x=>x.id!=d.id),d])}
 async function remove(id){if(col){await pub.doc(id).delete();await col.doc(id).delete()}else keep(data.filter(x=>x.id!=id))}
 function show(){$('prev').hidden=!foto;if(foto)$('prev').src=foto}
-function open(d){edit=d.id||null;foto=d.foto||'';$('f').reset();$('st').textContent='';F.forEach(([k])=>$('x_'+k).value=k=='catatan'?rapi(d[k]):d[k]||'');show();$('f').hidden=false;$('f').scrollIntoView()}
-$('add').onclick=()=>open({});$('cancel').onclick=()=>$('f').hidden=true;
+function open(d){sesi++;edit=d.id||null;foto=d.foto||'';$('f').reset();$('st').textContent='';F.forEach(([k])=>$('x_'+k).value=k=='catatan'?rapi(d[k]):d[k]||'');show();$('f').hidden=false;$('f').scrollIntoView()}
+$('add').onclick=()=>open({});$('cancel').onclick=()=>{sesi++;$('f').hidden=true};
 $('x_catatan').onchange=e=>e.target.value=rapi(e.target.value);
 $('q').oninput=$('sort').onchange=draw;
-$('f').onsubmit=async e=>{e.preventDefault();const d={id:edit||'a'+Date.now(),foto};F.forEach(([k])=>d[k]=$('x_'+k).value.trim());d.catatan=rapi(d.catatan);try{await save(d);$('f').hidden=true}catch(x){$('st').textContent='Gagal menyimpan. Coba lagi.'}};
+$('f').onsubmit=async e=>{e.preventDefault();const tbl=$('f').querySelector('.pri');if(tbl.disabled)return;tbl.disabled=true;sesi++;const d={id:edit||'a'+Date.now(),foto};F.forEach(([k])=>d[k]=$('x_'+k).value.trim());d.catatan=rapi(d.catatan);try{await save(d);$('f').hidden=true}catch(x){$('st').textContent='Gagal menyimpan. Coba lagi.'}finally{tbl.disabled=false}};
 async function kecil(file){const im=await createImageBitmap(file),c=el('canvas'),m=Math.min(im.width,im.height);c.width=c.height=128;c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,128,128);return c.toDataURL('image/jpeg',.8)}
 $('foto').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{foto=await kecil(file);show();$('st').textContent='Foto siap. Ketuk “Simpan akun”.'}catch(x){$('st').textContent='Foto tidak bisa dibaca. Pilih JPG atau PNG.'}};
 const muat=()=>window.Tesseract?Promise.resolve():new Promise((ok,no)=>{const t=document.createElement('script');t.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';t.onload=ok;t.onerror=()=>{t.remove();no()};document.head.append(t)});
@@ -100,42 +100,45 @@ function urai(text){
  ambil('level',/\bLevel\s*:?\s*(\d{1,4})/i);
  ambil('rank',/(?:Peringkat|Rank)\s*:\s*([A-Za-z]+(?: [IVX]+\b)?)/i);
  ambil('coins',/(?:Dompet Koin|Coins?)\s*:\s*(\d{1,3}(?:[ .,]\d{3})+|\d[\d.,]*[KMB]?)/i);
- const g=text.match(/(?:Game Dimenangkan|Games Won)\s*:\s*([\d .,]+?)\s*(?:dari|of)\s*(\d{1,3}(?:[ .,]\d{3})*)/i);if(g){r.menang=ribu(g[1]);r.main=ribu(g[2])}
- ambil('winrate',/(?:Persentase Kemenangan|Win Percentage)\s*:\s*(\d+\s?%)/i);
+ const g=text.match(/(?:Game Dimenangkan|Games Won)\s*:\s*([\d .,]+?)\s*(?:dari|of)\s*(\d{1,3}(?:[ .,]\d{3})+(?!\d)|\d+)/i);if(g){r.menang=ribu(g[1]);r.main=ribu(g[2])}
+ ambil('winrate',/(?:Persentase Kemenangan|Win Percentage)\s*:\s*(\d+(?:[.,]\d+)?\s?%)/i);
  ambil('streak',/(?:Streak Kemenangan|Win Streak)\s*:\s*(\d+)/i);
  ambil('turnamen',/(?:Turnamen Dimenangkan|Tournaments Won)\s*:\s*(\d+)/i);
  if(r.coins)r.coins=ribu(r.coins);
  ambil('trofi',/^Trofi:\s*(\d+\/\d+)/im);ambil('progres',/^Progres:\s*(\d+\/\d+)/im);ambil('vip',/^VIP:\s*(\d+\/\d+)/im);ambil('negara',/^Negara:\s*(.+)$/im);ambil('klub',/^Klub:\s*(.+)$/im);
- if(r.menang&&r.main)r.menang+=' dari '+r.main;
+ if(r.menang&&r.main){const a=+r.menang.replace(/\D/g,''),b=+r.main.replace(/\D/g,'');
+  if(a>b){delete r.menang;delete r.main}else{if(!r.winrate&&b)r.winrate=Math.round(a/b*100)+'%';r.menang+=' dari '+r.main}}
  const tr=text.match(/(?:Turnamen Dimenangkan|Tournaments Won)\s*:\s*(\d+)\s*(?:dari|of)\s*(\d+)/i);if(tr)r.turnamen=tr[1]+' dari '+tr[2];
- const c=[];[['Total Kemenangan',/Total Kemenangan\s*:\s*(\d[\d.,]*\s?[KMB]?)\b/i],['Bola Masuk',/Bola Masuk\s*:\s*(\d{1,3}(?:[ .]\d{3})*)/i],['Dukungan Diterima',/Dukungan Diterima\s*:\s*(\d{1,3}(?:[ .]\d{3})*)/i],['Dukungan Dikirim',/Dukungan Dikirim\s*:\s*(\d{1,3}(?:[ .]\d{3})*)/i]].forEach(([l,re])=>{const m=text.match(re);if(m)c.push(l+': '+ribu(m[1]))});
+ const c=[];[['Total Kemenangan',/Total Kemenangan\s*:\s*(\d[\d.,]*\s?[KMB]?)\b/i],['Bola Masuk',/Bola Masuk\s*:\s*(\d{1,3}(?:[ .]\d{3})+(?!\d)|\d+)/i],['Dukungan Diterima',/Dukungan Diterima\s*:\s*(\d{1,3}(?:[ .]\d{3})+(?!\d)|\d+)/i],['Dukungan Dikirim',/Dukungan Dikirim\s*:\s*(\d{1,3}(?:[ .]\d{3})+(?!\d)|\d+)/i]].forEach(([l,re])=>{const m=text.match(re);if(m)c.push(l+': '+ribu(m[1]))});
  if(c.length)r.catatan=c.join('\n');
  return r;
 }
 async function fill(files){
  if(!files.length&&!$('txt').value.trim())return;
  $('st').textContent='Sedang membaca… pertama kali agak lama.';
- let w;
+ const s=++sesi;let w,gambar='',ragu=false;
  try{
   if(files.length){
    await muat();w=await Tesseract.createWorker('eng');let t='';
    const baca=async(c,mode,white='')=>{await w.setParameters({tessedit_pageseg_mode:mode,tessedit_char_whitelist:white});return (await w.recognize(c)).data.text.trim()};
    for(const f of files){
     const im=await createImageBitmap(f),st=await baca(potong(im,[.325,.36,.6,.22],3),'6');
-    if(!/Dompet|Kemenangan|Peringkat/i.test(st))continue;
+    if(!/Dompet|Kemenangan|Peringkat|Coins?|Games? Won|Win |Rank/i.test(st))continue;
     t+=st+'\nNama: '+await baca(potong(im,[.064,.59,.19,.055],3),'7')+'\n'+await baca(potong(im,[.064,.795,.19,.057],3),'7')+'\n';
     const hasil=[];for(const t2 of [225,232,240]){const v=await baca(putih(im,[.4683,.2315,.0244,.0296],t2,true),'7','0123456789');if(/^\d{1,3}$/.test(v))hasil.push(v)}
     const jumlah=v=>hasil.filter(x=>x==v).length;hasil.sort((a,b)=>jumlah(b)-jumlah(a)||b.length-a.length);
-    if(hasil[0])t+='Level '+hasil[0]+'\n';
+    if(jumlah(hasil[0])>1)t+='Level '+hasil[0]+'\n';else ragu=true;
     for(const [l,x,lb] of [['Progres',.364,.086],['Trofi',.571,.08],['VIP',.766,.082]]){const v=await baca(putih(im,[x,.226,lb,.04],170),'7','0123456789/');if(/^\d+\/\d+$/.test(v))t+=l+': '+v+'\n'}
     for(const [l,kotak] of [['Negara',[.103,.692,.15,.058]],['Klub',[.1215,.893,.08,.052]]]){const v=await baca(putih(im,kotak,170),'7');if(v)t+=l+': '+v+'\n'}
-    if(!foto){const c=el('canvas');c.width=c.height=128;c.getContext('2d').drawImage(im,.1228*im.width,.2056*im.height,.1073*im.width,.2407*im.height,0,0,128,128);foto=c.toDataURL('image/jpeg',.8);show()}
+    if(!foto&&!gambar){const c=el('canvas');c.width=c.height=128;c.getContext('2d').drawImage(im,.1228*im.width,.2056*im.height,.1073*im.width,.2407*im.height,0,0,128,128);gambar=c.toDataURL('image/jpeg',.8)}
    }
-   $('txt').value=t.trim();
+   if(s!==sesi)return;
+   if(gambar){foto=gambar;show()}
+   if(t.trim())$('txt').value=t.trim();else{$('st').textContent='Data tidak dikenali. Pakai tangkapan layar halaman Profil utuh, tanpa dipotong.';return}
   }
   const r=urai($('txt').value);let n=0;F.forEach(([k])=>{if(r[k]){let v=r[k];if(k=='catatan'){const baru=v.split('\n').map(x=>x.split(':')[0]);v=[...$('x_catatan').value.split('\n').filter(x=>x&&!baru.includes(x.split(':')[0])),v].join('\n')}$('x_'+k).value=v;n++}});
-  $('st').textContent=n?n+' kolom terisi. Periksa dulu, lalu simpan.':'Data tidak dikenali. Pakai tangkapan layar halaman Profil utuh, tanpa dipotong.';
- }catch(e){$('st').textContent='Gagal membaca. Periksa internet atau isi manual.'}
+  $('st').textContent=n?n+' kolom terisi. Periksa dulu, lalu simpan.'+(ragu?' Level tidak terbaca pasti, cek dan isi manual.':''):'Data tidak dikenali. Pakai tangkapan layar halaman Profil utuh, tanpa dipotong.';
+ }catch(e){if(s===sesi)$('st').textContent='Gagal membaca. Periksa internet atau isi manual.'}
  finally{if(w)await w.terminate()}
 }
 $('shot').onchange=e=>fill([...e.target.files]);$('read').onclick=()=>fill([]);
@@ -150,6 +153,7 @@ const ADMIN_UID="paT7ggAqNuUtWR2w6HEpcMLdd3q1";
 // ============================================================
 lihat=true;$('add').hidden=true;
 if(firebaseConfig.apiKey=='GANTI'){$('msg').textContent='Firebase belum diisi.'}
+else if(typeof firebase=='undefined'){$('msg').textContent='Gagal memuat Firebase. Periksa internet lalu muat ulang.';$('adm').hidden=true}
 else{
  firebase.initializeApp(firebaseConfig);
  const db=firebase.firestore(),auth=firebase.auth();
