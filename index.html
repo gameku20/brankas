@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Brankas 8 Ball</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#e8f0ee;--card:#fff;--ink:#0c2326;--mute:#54706f;--line:#c5d6d3;--felt:#0b6b66;--onfelt:#fff;--rail:#8a4b25;--gold:#8f6200;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#071618;--card:#0e2427;--ink:#e6f2f0;--mute:#8fabaa;--line:#214045;--gold:#f0bd4a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#071618;--card:#0e2427;--ink:#e6f2f0;--mute:#8fabaa;--line:#214045;--gold:#f0bd4a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,sans-serif}
+main{max-width:720px;margin:auto;padding:14px}
+h1,h2,b.num{font-family:'Barlow Condensed',sans-serif;margin:0}
+header{background:var(--felt);color:var(--onfelt);border:8px solid var(--rail);border-radius:20px;padding:18px}
+h1{font-size:2.3rem}
+.tot{display:flex;gap:24px;flex-wrap:wrap;margin-top:10px}.tot b{display:block;font-size:1.7rem}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;width:100%}
+button{cursor:pointer;font-weight:600;width:auto}.pri{background:var(--felt);color:var(--onfelt);border-color:var(--felt)}
+.bar{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}.bar input{flex:2 1 180px}.bar select{flex:1 1 120px;width:auto}
+article,form{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px}
+.top{display:flex;gap:12px;align-items:center}
+.av{width:58px;height:58px;border-radius:50%;flex:none;object-fit:cover;background:radial-gradient(circle,#fff 0 30%,#111 32%);display:grid;place-items:center;color:#111;font-weight:700}
+h2{font-size:1.45rem;overflow-wrap:anywhere}small{color:var(--mute)}
+.coin{color:var(--gold);font-size:1.6rem}
+dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin:12px 0}dt{color:var(--mute);font-size:.85rem}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.act{display:flex;gap:8px;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}label{font-size:.9rem;color:var(--mute);display:block}.full{grid-column:1/-1}
+.note{border-left:4px solid var(--felt);background:var(--bg);border-radius:8px;padding:10px 12px;margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+[hidden]{display:none!important}#msg{min-height:1.4em;color:var(--mute);margin:8px 0}
+</style></head><body><main>
+<header><h1>Brankas 8 Ball</h1><div class="tot" id="tot"></div></header>
+<div class="bar"><button class="pri" id="add">Tambah akun</button><input id="q" placeholder="Cari nama atau ID" aria-label="Cari"><select id="sort" aria-label="Urutkan"><option value="coins">Koin terbanyak</option><option value="level">Level tertinggi</option><option value="nama">Nama A–Z</option></select></div>
+<p id="msg">Memuat akun…</p>
+<form id="f" hidden>
+<h2>Data akun</h2>
+<p><label>Isi otomatis dari tangkapan layar profil (boleh beberapa)<input type="file" id="shot" accept="image/*" multiple></label></p>
+<p><label>Atau tempel teks info akun<textarea id="txt" rows="2"></textarea></label><button type="button" id="read">Baca teks</button></p>
+<p id="st" role="status"></p>
+<div class="grid" id="fields"></div>
+<p><label>Foto profil (data yang terlihat di gambar langsung terisi)<input type="file" id="foto" accept="image/*"></label><img id="prev" class="av" alt="Foto profil" hidden></p>
+<div class="act"><button class="pri">Simpan akun</button><button type="button" id="cancel">Batal</button></div>
+</form>
+<div id="list"></div>
+<form id="login" hidden><p><input id="em" type="email" placeholder="Email admin" required></p><p><input id="pw" type="password" placeholder="Kata sandi" required></p><p id="le" role="status"></p><button class="pri">Masuk</button></form>
+<p><button type="button" id="adm">Admin</button></p>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const F=[['nama','Nama'],['uid','ID unik'],['level','Level'],['rank','Rank / liga'],['coins','Koin'],['main','Game dimainkan'],['menang','Menang'],['winrate','Persentase menang'],['streak','Win streak saat ini'],['turnamen','Turnamen dimenangkan'],['cue','Cue / stik'],['login','Login via (Miniclip, Facebook, Google)'],['email','Email akun'],['catatan','Catatan']];
+const $=i=>document.getElementById(i);
+let data=[],col=null,sample=null,edit=null,foto='',pub=null,lihat=false;
+const publik=d=>{const x={...d};delete x.email;delete x.login;return x};
+const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const num=s=>{const m=String(s||'').trim().toLowerCase().match(/^([\d.,]+)\s*(rb|k|jt|m|b)?/);if(!m)return 0;const u={rb:1e3,k:1e3,jt:1e6,m:1e6,b:1e9}[m[2]];return u?parseFloat(m[1].replace(',','.'))*u:+m[1].replace(/[.,]/g,'')};
+F.forEach(([k,l])=>{const w=el('label',l,k=='catatan'?'full':''),i=el(k=='catatan'?'textarea':'input');i.id='x_'+k;if(k=='nama')i.required=true;if(k=='catatan'){i.rows=5;i.placeholder='Tulis satu hal per baris'}w.append(i);$('fields').append(w)});
+const rapi=v=>String(Array.isArray(v)?v.join('\n'):v||'').split(/\s*(?:[;•|\n]|,\s|\.\s+(?=[A-Z]))\s*/).map(x=>x.replace(/\.$/,'')).filter(x=>x&&!/berasal dari/i.test(x)).join('\n');
+function draw(){
+ const q=$('q').value.toLowerCase(),s=$('sort').value;
+ $('tot').replaceChildren(...[['Akun',data.length],['Total koin',data.reduce((a,d)=>a+num(d.coins),0).toLocaleString('id')]].map(([l,v])=>{const d=el('div',l);d.prepend(el('b',v,'num'));return d}));
+ const rows=data.filter(d=>(d.nama+' '+d.uid).toLowerCase().includes(q)).sort((a,b)=>s=='nama'?String(a.nama).localeCompare(b.nama):num(b[s])-num(a[s]));
+ $('list').replaceChildren(...rows.map(d=>{
+  const a=el('article'),top=el('div',null,'top'),who=el('div'),dl=el('dl'),act=el('div',null,'act');
+  let av=el('div','8','av');if(String(d.foto).startsWith('data:image/')){av=el('img',null,'av');av.src=d.foto;av.alt=''}
+  who.append(el('h2',d.nama),el('small','ID '+(d.uid||'-')),el('br'),el('b',(d.coins||'0')+' koin','num coin'));top.append(av,who);
+  F.slice(2).filter(([k])=>k!='coins'&&k!='catatan'&&d[k]).forEach(([k,l])=>{const c=el('div');c.append(el('dt',l.split(' (')[0]),el('dd',d[k]));dl.append(c)});
+  const btn=(t,fn)=>{const b=el('button',t);b.onclick=()=>fn(b);act.append(b)};
+  if(!lihat)btn('Edit',()=>open(d));
+  btn('Salin ID',b=>navigator.clipboard.writeText(d.uid||'').then(()=>b.textContent='ID disalin',()=>b.textContent='Gagal menyalin'));
+  if(!lihat)btn('Hapus',async b=>{if(b.textContent=='Hapus'){b.textContent='Ketuk lagi untuk hapus';return}try{await remove(d.id)}catch(e){$('msg').textContent='Gagal menghapus, coba lagi.'}});
+  a.append(top,dl);if(d.catatan){const n=el('div',null,'note');n.append(el('small','Catatan'),el('div',rapi(d.catatan)));a.append(n)}a.append(act);return a}));
+ $('msg').textContent=data.length?(rows.length?'':'Tidak ada akun yang cocok.'):(lihat?'Belum ada akun.':'Belum ada akun. Ketuk “Tambah akun”.');
+}
+function local(){try{return JSON.parse(localStorage.getItem('akun8'))||[]}catch(e){return[]}}
+function keep(list){localStorage.setItem('akun8',JSON.stringify(list));data=list;draw()}
+async function save(d){if(col){await col.doc(d.id).set(d);await pub.doc(d.id).set(publik(d))}else keep([...data.filter(x=>x.id!=d.id),d])}
+async function remove(id){if(col){await pub.doc(id).delete();await col.doc(id).delete()}else keep(data.filter(x=>x.id!=id))}
+function show(){$('prev').hidden=!foto;if(foto)$('prev').src=foto}
+function open(d){edit=d.id||null;foto=d.foto||'';$('f').reset();$('st').textContent='';F.forEach(([k])=>$('x_'+k).value=k=='catatan'?rapi(d[k]):d[k]||'');show();$('f').hidden=false;$('f').scrollIntoView()}
+$('add').onclick=()=>open({});$('cancel').onclick=()=>$('f').hidden=true;
+$('x_catatan').onchange=e=>e.target.value=rapi(e.target.value);
+$('q').oninput=$('sort').onchange=draw;
+$('f').onsubmit=async e=>{e.preventDefault();const d={id:edit||'a'+Date.now(),foto};F.forEach(([k])=>d[k]=$('x_'+k).value.trim());d.catatan=rapi(d.catatan);try{await save(d);$('f').hidden=true}catch(x){$('st').textContent='Gagal menyimpan. Coba lagi.'}};
+$('foto').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const im=await createImageBitmap(file),c=el('canvas'),m=Math.min(im.width,im.height);c.width=c.height=128;c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,128,128);foto=c.toDataURL('image/jpeg',.8);show();await fill([file])}catch(x){$('st').textContent='Foto tidak bisa dibaca. Pilih JPG atau PNG.'}};
+async function fill(files){
+ if(!sample){$('st').textContent='Isi otomatis tidak tersedia di sini. Isi manual, ya.';return}
+ const text=$('txt').value.trim();if(!files.length&&!text)return;
+ $('st').textContent='Sedang membaca…';
+ try{
+  const opts=files.length?{images:files}:{};
+  const r=await sample.json('Ambil data akun game 8 Ball Pool dari gambar/teks berikut. Balas hanya JSON dengan kunci: '+F.map(f=>f[0]+' ('+f[1]+')').join(', ')+'. Nilai berupa string persis seperti tertulis. Kosongkan jika tidak terlihat, jangan menebak. Jangan sertakan kata sandi. Isi catatan hanya berupa baris Label: nilai, satu per baris, tanpa penjelasan tentang cara membaca data.\n'+text,opts);
+  let n=0;F.forEach(([k])=>{if(r[k]){$('x_'+k).value=k=='catatan'?rapi(r[k]):r[k];n++}});
+  $('st').textContent=n?n+' kolom terisi. Periksa dulu, lalu simpan.':'Tidak ada data terbaca. Coba gambar yang lebih jelas.';
+ }catch(e){$('st').textContent='Gagal membaca. Coba lagi nanti atau isi manual.'}
+}
+$('shot').onchange=e=>fill([...e.target.files]);$('read').onclick=()=>fill([]);
+// ====== GANTI DUA BAGIAN INI DENGAN DATA FIREBASE KAMU ======
+const firebaseConfig={
+ apiKey:"AIzaSyB_TX4lPeuJN9go7noFCGcuP7ZWGk_Soyk",
+ authDomain:"akun-game-6dc7f.firebaseapp.com",
+ projectId:"akun-game-6dc7f",
+ appId:"1:1091187589098:web:eabdedc4296bb985d6bc93"
+};
+const ADMIN_UID="paT7ggAqNuUtWR2w6HEpcMLdd3q1";
+// ============================================================
+lihat=true;$('add').hidden=true;
+$('shot').closest('p').hidden=true;$('txt').closest('p').hidden=true;
+if(firebaseConfig.apiKey=='GANTI'){$('msg').textContent='Firebase belum diisi.'}
+else{
+ firebase.initializeApp(firebaseConfig);
+ const db=firebase.firestore(),auth=firebase.auth();
+ pub=db.collection('akun');
+ let stop=null;
+ auth.onAuthStateChanged(u=>{
+  const admin=!!u&&u.uid==ADMIN_UID;
+  lihat=!admin;col=admin?db.collection('privat'):null;
+  $('add').hidden=!admin;$('f').hidden=true;$('login').hidden=true;
+  $('adm').textContent=u?'Keluar':'Admin';
+  if(stop)stop();
+  data=[];
+  stop=(admin?col:pub).onSnapshot(s=>{data=s.docs.map(x=>x.data());draw()},()=>$('msg').textContent='Data gagal dimuat.');
+ });
+ $('adm').onclick=()=>{if(auth.currentUser)auth.signOut();else $('login').hidden=!$('login').hidden};
+ $('login').onsubmit=async e=>{e.preventDefault();try{await auth.signInWithEmailAndPassword($('em').value,$('pw').value);$('pw').value=''}catch(x){$('le').textContent='Email atau kata sandi salah.'}};
+}
+</script></body></html>
