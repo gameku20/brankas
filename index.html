@@ -125,7 +125,7 @@ async function fill(files){
     const im=await createImageBitmap(f),st=await baca(potong(im,[.325,.36,.6,.22],3),'6');
     if(!/Dompet|Kemenangan|Peringkat|Coins?|Games? Won|Win |Rank/i.test(st))continue;
     t+=st+'\nNama: '+await baca(potong(im,[.064,.59,.19,.055],3),'7')+'\n'+await baca(potong(im,[.064,.795,.19,.057],3),'7')+'\n';
-    const hasil=[];for(const t2 of [225,232,240]){const v=await baca(putih(im,[.4683,.2315,.0244,.0296],t2,true),'7','0123456789');if(/^\d{1,3}$/.test(v))hasil.push(v)}
+    const hasil=[];for(const t2 of [225,232,240]){const v=await baca(putih(im,[.4683,.2315,.0244,.0296],t2,true),'8','0123456789');if(/^\d{1,3}$/.test(v))hasil.push(v)}
     const jumlah=v=>hasil.filter(x=>x==v).length;hasil.sort((a,b)=>jumlah(b)-jumlah(a)||b.length-a.length);
     if(jumlah(hasil[0])>1)t+='Level '+hasil[0]+'\n';else ragu=true;
     for(const [l,x,lb] of [['Progres',.364,.086],['Trofi',.571,.08],['VIP',.766,.082]]){const v=await baca(putih(im,[x,.226,lb,.04],170),'7','0123456789/');if(/^\d+\/\d+$/.test(v))t+=l+': '+v+'\n'}
