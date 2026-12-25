@@ -98,7 +98,7 @@ function urai(text){
  ambil('uid',/(\d{3}-\d{3}-\d{3}-\d)/);
  ambil('nama',/^Nama\s*:\s*(.+)$/im);
  ambil('level',/\bLevel\s*:?\s*(\d{1,4})/i);
- ambil('rank',/(?:Peringkat|Rank)\s*:\s*([A-Za-z]+(?: [IVX]+\b)?)/i);
+ ambil('rank',/(?:Peringkat|Rank)\s*:\s*((?:Grand )?[A-Za-z]+(?: [IVX]+\b)?)/i);
  ambil('coins',/(?:Dompet Koin|Coins?)\s*:\s*(\d{1,3}(?:[ .,]\d{3})+|\d[\d.,]*[KMB]?)/i);
  const g=text.match(/(?:Game Dimenangkan|Games Won)\s*:\s*([\d .,]+?)\s*(?:dari|of)\s*(\d{1,3}(?:[ .,]\d{3})+(?!\d)|\d+)/i);if(g){r.menang=ribu(g[1]);r.main=ribu(g[2])}
  ambil('winrate',/(?:Persentase Kemenangan|Win Percentage)\s*:\s*(\d+(?:[.,]\d+)?\s?%)/i);
@@ -113,10 +113,12 @@ function urai(text){
  if(c.length)r.catatan=c.join('\n');
  return r;
 }
-// cari bintang merah level supaya tetap pas walau posisinya sedikit bergeser
-function geser(im){const W=im.width,H=im.height,x0=Math.round(.43*W),y0=Math.round(.17*H),w=Math.round(.10*W),h=Math.round(.17*H),c=el('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(im,x0,y0,w,h,0,0,w,h);
- const p=g.getImageData(0,0,w,h).data;let a=w,b=-1,d=h,e=-1;for(let i=0;i<w*h;i++)if(p[i*4]>150&&p[i*4+1]<90&&p[i*4+2]<90){const x=i%w,y=i/w|0;a=Math.min(a,x);b=Math.max(b,x);d=Math.min(d,y);e=Math.max(e,y)}
- const lebar=(b-a)/W,tinggi=(e-d)/H;return lebar>.025&&lebar<.05&&tinggi>.05&&tinggi<.11?[(x0+(a+b)/2)/W-.4801,(y0+(d+e)/2)/H-.2463]:[0,0]}
+// cari bintang level (warna apa saja: merah, biru, dll.) supaya tetap pas walau halaman sedikit tergulir
+function geser(im){const W=im.width,H=im.height,x0=Math.round(.458*W),y0=Math.round(.11*H),w=Math.round(.045*W),h=Math.round(.26*H),c=el('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(im,x0,y0,w,h,0,0,w,h);
+ const p=g.getImageData(0,0,w,h).data;let blok=null,terbaik=null;
+ for(let y=0;y<=h;y++){let n=0,a=w,b=-1;if(y<h)for(let x=0;x<w;x++){const i=(y*w+x)*4,mx=Math.max(p[i],p[i+1],p[i+2]);if(mx>100){n++;a=Math.min(a,x);b=Math.max(b,x)}}
+  if(n>w*.08){if(!blok)blok={d:y,e:y,a,b};blok.e=y;blok.a=Math.min(blok.a,a);blok.b=Math.max(blok.b,b)}else if(blok){if(!terbaik||blok.e-blok.d>terbaik.e-terbaik.d)terbaik=blok;blok=null}}
+ if(!terbaik)return [0,0];const {a,b,d,e}=terbaik,lebar=(b-a)/W,tinggi=(e-d)/H;return lebar>.025&&tinggi>.05&&tinggi<.11?[(x0+(a+b)/2)/W-.4801,(y0+(d+e)/2)/H-.2463]:[0,0]}
 // angka level dibaca berkali-kali; dipakai hanya jika minimal 3 hasil sama
 async function bacaLevel(im,baca){const [dx,dy]=geser(im),hasil=[];
  for(const [[x,y,w,h],bulat,mode] of [[[.4683,.2315,.0244,.0296],true,'8'],[[.4665,.231,.028,.030],false,'7'],[[.4655,.2325,.030,.028],false,'7']])for(const t of [180,200,220,232]){const v=await baca(putih(im,[x+dx,y+dy,w,h],t,bulat),mode,'0123456789');if(/^\d{1,3}$/.test(v))hasil.push(v)}
@@ -130,7 +132,7 @@ async function fill(files){
    await muat();w=await Tesseract.createWorker('eng');let t='';
    const baca=async(c,mode,white='')=>{await w.setParameters({tessedit_pageseg_mode:mode,tessedit_char_whitelist:white});return (await w.recognize(c)).data.text.trim()};
    for(const f of files){
-    const im=await createImageBitmap(f),st=await baca(potong(im,[.325,.36,.6,.22],3),'6');
+    const im=await createImageBitmap(f),st=await baca(potong(im,[.325,.3,.6,.28],3),'6');
     if(!/Dompet|Kemenangan|Peringkat|Coins?|Games? Won|Win |Rank/i.test(st))continue;
     t+=st+'\nNama: '+await baca(potong(im,[.064,.59,.19,.055],3),'7')+'\n'+await baca(potong(im,[.064,.795,.19,.057],3),'7')+'\n';
     const level=await bacaLevel(im,baca);if(level)t+='Level '+level+'\n';else ragu=true;
